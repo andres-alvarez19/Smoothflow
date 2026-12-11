@@ -202,11 +202,10 @@ export function createAppointmentUseCases(deps: AppointmentUseCasesDeps) {
         : existing.pendingReschedule;
 
     if (user.role === "paciente" && input.startAt && input.endAt && input.status === "reagendado") {
-      // El paciente solicita reagendar: interceptamos la fecha y no modificamos la cita original
-      pendingReschedule = { startAt: new Date(input.startAt), endAt: new Date(input.endAt) };
-      startAt = existing.startAt;
-      endAt = existing.endAt;
-      newStatus = existing.status;
+      // El paciente reagenda directamente: se valida el nuevo bloque (UC4) y se mueve la cita.
+      startAt = new Date(input.startAt);
+      endAt = new Date(input.endAt);
+      newStatus = "reagendado";
     }
 
     if (pendingReschedule) {

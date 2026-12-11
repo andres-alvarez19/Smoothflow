@@ -23,16 +23,37 @@ import type {
 
 type AppointmentRow = typeof appointments.$inferSelect;
 
-function rethrowBookingWriteError(error: unknown): never {
-  const code =
-    typeof error === "object" && error !== null && "code" in error
-      ? String((error as { code?: unknown }).code ?? "")
-      : "";
+function extractPgErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object") return "";
+  const candidate = error as { code?: unknown; cause?: unknown; errors?: unknown };
 
-  // 23P01 = exclusion_violation. La restricción PostgreSQL protege
-  // la agenda incluso si dos solicitudes superan simultáneamente
-  // la verificación previa de disponibilidad.
-  if (code === "23P01") {
+  if (typeof candidate.code === "string" && candidate.code.length > 0) {
+    return candidate.code;
+  }
+
+  if (candidate.cause && typeof candidate.cause === "object") {
+    const causeCode = extractPgErrorCode(candidate.cause);
+    if (causeCode) return causeCode;
+  }
+
+  if (Array.isArray(candidate.errors)) {
+    for (const nested of candidate.errors) {
+      const nestedCode = extractPgErrorCode(nested);
+      if (nestedCode) return nestedCode;
+    }
+  }
+
+  return "";
+}
+
+function rethrowBookingWriteError(error: unknown): never {
+  // 23P01 = exclusion_violation y 40001 = serialization_failure. La restricción
+  // PostgreSQL protege la agenda incluso si dos solicitudes superan
+  // simultáneamente la verificación previa de disponibilidad. Drizzle envuelve
+  // el error del driver en DrizzleQueryError (con `cause`), por lo que se
+  // inspecciona toda la cadena de causas para detectar el código SQLSTATE.
+  const code = extractPgErrorCode(error);
+  if (code === "23P01" || code === "40001") {
     throw new ConflictError("El horario ya está ocupado o bloqueado", "DOUBLE_BOOKING");
   }
 

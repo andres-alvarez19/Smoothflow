@@ -63,7 +63,7 @@ smoothflow/
 ## Requisitos Previos
 
 - [Node.js](https://nodejs.org/) 20+
-- [pnpm](https://pnpm.io/) 9+
+- [pnpm](https://pnpm.io/) 12+
 - [Docker](https://www.docker.com/) y Docker Compose
 
 ## Instalación y Desarrollo Local
