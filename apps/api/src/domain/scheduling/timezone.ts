@@ -16,6 +16,9 @@ interface ZoneParts {
   second: number;
 }
 
+const DST_GAP_SEARCH_LIMIT_MINUTES = 180;
+const OFFSET_SAMPLE_HOURS = [-36, -24, 0, 24, 36] as const;
+
 function getZoneParts(date: Date, timeZone: string): ZoneParts {
   const dtf = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -49,9 +52,9 @@ function getZoneOffsetMs(date: Date, timeZone: string): number {
 }
 
 /**
- * Convierte una hora de pared (year/month/day/hour/minute) en una zona horaria
- * al instante UTC correcto. Realiza una segunda pasada para corregir el offset
- * cuando el primer estimado cae al otro lado de un salto de horario de verano.
+ * Convierte una hora local en su instante UTC. En una hora repetida por el
+ * cambio de otoño se elige la primera ocurrencia; en una hora inexistente por
+ * el cambio de primavera se avanza al primer minuto local válido.
  */
 export function zonedTimeToUtc(
   year: number,
@@ -61,14 +64,73 @@ export function zonedTimeToUtc(
   minute: number,
   timeZone: string,
 ): Date {
-  const guessMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
-  const offset = getZoneOffsetMs(new Date(guessMs), timeZone);
-  let utcMs = guessMs - offset;
-  const offset2 = getZoneOffsetMs(new Date(utcMs), timeZone);
-  if (offset2 !== offset) {
-    utcMs = guessMs - offset2;
+  const wallTime = { year, month, day, hour, minute };
+  const candidates = possibleInstantsForWallTime(wallTime, timeZone);
+  if (candidates.length > 0) return candidates[0]!;
+
+  // La hora local cae dentro del salto de primavera. Las plantillas de agenda
+  // no deben retroceder al día anterior; se ajusta al primer minuto local válido.
+  for (let offset = 1; offset <= DST_GAP_SEARCH_LIMIT_MINUTES; offset++) {
+    const nextWallTime = addWallMinutes(wallTime, offset);
+    const nextCandidates = possibleInstantsForWallTime(nextWallTime, timeZone);
+    if (nextCandidates.length > 0) return nextCandidates[0]!;
   }
-  return new Date(utcMs);
+
+  throw new RangeError(`No se pudo resolver ${timeZone} para la fecha y hora indicadas`);
+}
+
+function addWallMinutes(
+  wallTime: Pick<ZoneParts, "year" | "month" | "day" | "hour" | "minute">,
+  minutes: number,
+): Pick<ZoneParts, "year" | "month" | "day" | "hour" | "minute"> {
+  const date = new Date(
+    Date.UTC(
+      wallTime.year,
+      wallTime.month - 1,
+      wallTime.day,
+      wallTime.hour,
+      wallTime.minute + minutes,
+    ),
+  );
+  return {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    hour: date.getUTCHours(),
+    minute: date.getUTCMinutes(),
+  };
+}
+
+function possibleInstantsForWallTime(
+  wallTime: Pick<ZoneParts, "year" | "month" | "day" | "hour" | "minute">,
+  timeZone: string,
+): Date[] {
+  const wallMs = Date.UTC(
+    wallTime.year,
+    wallTime.month - 1,
+    wallTime.day,
+    wallTime.hour,
+    wallTime.minute,
+  );
+  const offsets = new Set(
+    OFFSET_SAMPLE_HOURS.map((hours) =>
+      getZoneOffsetMs(new Date(wallMs + hours * 60 * 60 * 1000), timeZone),
+    ),
+  );
+
+  return [...offsets]
+    .map((offset) => new Date(wallMs - offset))
+    .filter((instant) => {
+      const actual = getZoneParts(instant, timeZone);
+      return (
+        actual.year === wallTime.year &&
+        actual.month === wallTime.month &&
+        actual.day === wallTime.day &&
+        actual.hour === wallTime.hour &&
+        actual.minute === wallTime.minute
+      );
+    })
+    .sort((a, b) => a.getTime() - b.getTime());
 }
 
 /** Fecha calendario (year/month/day) de un instante visto en una zona horaria. */
