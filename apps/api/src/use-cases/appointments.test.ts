@@ -457,4 +457,236 @@ describe("Gestión de citas (appointments)", () => {
             expect(deps.notifier.sendConfirmation).not.toHaveBeenCalled();
         });
     });
+    describe("UC5 - Consultar agenda (listar citas)", () => {
+        it("la secretaria ve las citas de su clínica con los filtros de fecha y médico", async () => {
+            const secretaria = buildSessionUser({ role: "secretaria" });
+
+            await useCases.listAppointments(secretaria, {
+                from: "2026-12-07",
+                to: "2026-12-13",
+                practitionerId: PRACTITIONER_ID,
+            });
+
+            expect(deps.appointments.list).toHaveBeenCalledWith({
+                clinicId: CLINIC_ID,
+                practitionerId: PRACTITIONER_ID,
+                from: "2026-12-07",
+                to: "2026-12-13",
+            });
+        });
+
+        it("el médico solo ve sus propias citas aunque pida las de otro médico", async () => {
+            const medico = buildSessionUser({ id: "user-medico", role: "medico" });
+            vi.mocked(deps.practitioners.findByUserId).mockResolvedValue({
+                id: PRACTITIONER_ID,
+                clinicId: CLINIC_ID,
+            });
+
+            await useCases.listAppointments(medico, { practitionerId: "otro-medico" });
+
+            expect(deps.appointments.list).toHaveBeenCalledWith({ practitionerId: PRACTITIONER_ID });
+        });
+
+        it("el médico sin ficha profesional no ve citas", async () => {
+            const medico = buildSessionUser({ id: "user-medico", role: "medico" });
+
+            const result = await useCases.listAppointments(medico, {});
+
+            expect(result).toEqual([]);
+            expect(deps.appointments.list).not.toHaveBeenCalled();
+        });
+
+        it("el paciente solo ve sus propias citas", async () => {
+            const paciente = buildSessionUser({ id: "user-paciente", role: "paciente" });
+            vi.mocked(deps.patients.findByUserId).mockResolvedValue(
+                buildPatient({ userId: "user-paciente" }),
+            );
+
+            await useCases.listAppointments(paciente, {});
+
+            expect(deps.appointments.list).toHaveBeenCalledWith({ patientId: PATIENT_ID });
+        });
+
+        it("el paciente sin ficha clínica no ve citas", async () => {
+            const paciente = buildSessionUser({ id: "user-paciente", role: "paciente" });
+
+            const result = await useCases.listAppointments(paciente, {});
+
+            expect(result).toEqual([]);
+            expect(deps.appointments.list).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("UC5 - Gestionar agenda: bloquear horario", () => {
+        const secretaria = buildSessionUser({ role: "secretaria" });
+        const input = {
+            practitionerId: PRACTITIONER_ID,
+            startAt: "2026-12-10T13:00:00.000Z",
+            endAt: "2026-12-10T15:00:00.000Z",
+            reason: "Reunión clínica",
+        };
+
+        it("bloquea un rango sin citas confirmadas y lo publica en la agenda", async () => {
+            vi.mocked(deps.appointments.create).mockResolvedValue(
+                buildAppointment({ status: "bloqueado", patientId: null, notes: "Reunión clínica" }),
+            );
+
+            const dto = await useCases.createBlock(secretaria, input, IP);
+
+            expect(deps.appointments.create).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    clinicId: CLINIC_ID,
+                    practitionerId: PRACTITIONER_ID,
+                    status: "bloqueado",
+                    notes: "Reunión clínica",
+                }),
+            );
+            expect(deps.auditLogger.write).toHaveBeenCalledWith(
+                expect.objectContaining({ action: "BLOCK", resource: "appointment" }),
+            );
+            expect(deps.agendaSync.broadcastUpdate).toHaveBeenCalledWith(
+                CLINIC_ID,
+                expect.objectContaining({ type: "appointment:blocked" }),
+            );
+            expect(dto.status).toBe("bloqueado");
+        });
+
+        it("usa un motivo por defecto cuando no se indica uno", async () => {
+            vi.mocked(deps.appointments.create).mockResolvedValue(
+                buildAppointment({ status: "bloqueado", patientId: null }),
+            );
+
+            await useCases.createBlock(secretaria, { ...input, reason: undefined }, IP);
+
+            expect(deps.appointments.create).toHaveBeenCalledWith(
+                expect.objectContaining({ notes: "Bloqueo de agenda" }),
+            );
+        });
+
+        it("rechaza bloquear un rango que contiene citas confirmadas", async () => {
+            vi.mocked(deps.appointments.findBlockingCandidates).mockResolvedValue([
+                {
+                    id: "cita-confirmada",
+                    status: "confirmado",
+                    startAt: new Date("2026-12-10T14:00:00Z"),
+                    endAt: new Date("2026-12-10T14:30:00Z"),
+                },
+            ]);
+
+            await expect(useCases.createBlock(secretaria, input, IP)).rejects.toMatchObject({
+                code: "BLOCK_CONFLICT",
+            });
+            expect(deps.appointments.create).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("UC4 - Verificar disponibilidad", () => {
+        const practitioner = {
+            id: PRACTITIONER_ID,
+            specialtyId: "esp-1",
+            givenName: "Ana",
+            familyName: "Rojas",
+            specialtyName: "Kinesiología",
+        };
+        // Jueves 10-12-2026, 09:00 a 10:00 hora de Chile (UTC-3) = 12:00Z a 13:00Z, bloques de 30 min
+        const jueves = {
+            practitionerId: PRACTITIONER_ID,
+            dayOfWeek: 4,
+            startTime: "09:00",
+            endTime: "10:00",
+            slotDurationMinutes: 30,
+        };
+        const query = { from: "2026-12-10T00:00:00.000Z", to: "2026-12-10T23:59:59.000Z" };
+
+        it("genera los bloques del horario del médico y marca los ocupados", async () => {
+            vi.mocked(deps.appointments.getAvailabilityData).mockResolvedValue({
+                practitioners: [practitioner],
+                templates: [jueves],
+                booked: [
+                    {
+                        id: "cita-1",
+                        practitionerId: PRACTITIONER_ID,
+                        status: "confirmado",
+                        startAt: new Date("2026-12-10T12:30:00Z"),
+                        endAt: new Date("2026-12-10T13:00:00Z"),
+                    },
+                ],
+                timezone: "America/Santiago",
+            });
+
+            const slots = await useCases.getAvailability(CLINIC_ID, query);
+
+            expect(slots.map((s) => [s.startAt, s.status])).toEqual([
+                ["2026-12-10T12:00:00.000Z", "disponible"],
+                ["2026-12-10T12:30:00.000Z", "reservado"],
+            ]);
+            expect(slots[1].appointmentId).toBe("cita-1");
+        });
+
+        it("retorna vacío cuando no hay médicos con horario", async () => {
+            const slots = await useCases.getAvailability(CLINIC_ID, query);
+
+            expect(slots).toEqual([]);
+        });
+
+        it("oculta bloques libres pasados pero mantiene visibles las citas pasadas", async () => {
+            // Martes 01-12-2026 (hoy), 08:00 a 10:00 Chile = 11:00Z a 13:00Z; NOW = 12:00Z
+            vi.mocked(deps.appointments.getAvailabilityData).mockResolvedValue({
+                practitioners: [practitioner],
+                templates: [{ ...jueves, dayOfWeek: 2, startTime: "08:00" }],
+                booked: [
+                    {
+                        id: "cita-pasada",
+                        practitionerId: PRACTITIONER_ID,
+                        status: "confirmado",
+                        startAt: new Date("2026-12-01T11:00:00Z"),
+                        endAt: new Date("2026-12-01T11:30:00Z"),
+                    },
+                ],
+                timezone: "America/Santiago",
+            });
+
+            const slots = await useCases.getAvailability(CLINIC_ID, {
+                from: "2026-12-01T00:00:00.000Z",
+                to: "2026-12-01T23:59:59.000Z",
+            });
+
+            expect(slots.map((s) => [s.startAt, s.status])).toEqual([
+                ["2026-12-01T11:00:00.000Z", "reservado"],
+                ["2026-12-01T12:30:00.000Z", "disponible"],
+            ]);
+        });
+
+        it("el médico consulta solo su propia disponibilidad", async () => {
+            const medico = buildSessionUser({ id: "user-medico", role: "medico" });
+            vi.mocked(deps.practitioners.findByUserId).mockResolvedValue({
+                id: PRACTITIONER_ID,
+                clinicId: CLINIC_ID,
+            });
+
+            await useCases.getAvailabilityForUser(medico, query);
+
+            expect(deps.appointments.getAvailabilityData).toHaveBeenCalledWith(CLINIC_ID, {
+                ...query,
+                practitionerId: PRACTITIONER_ID,
+            });
+        });
+
+        it("el médico sin ficha profesional no obtiene disponibilidad", async () => {
+            const medico = buildSessionUser({ id: "user-medico", role: "medico" });
+
+            const slots = await useCases.getAvailabilityForUser(medico, query);
+
+            expect(slots).toEqual([]);
+            expect(deps.appointments.getAvailabilityData).not.toHaveBeenCalled();
+        });
+
+        it("la secretaria consulta la disponibilidad de toda la clínica", async () => {
+            const secretaria = buildSessionUser({ role: "secretaria" });
+
+            await useCases.getAvailabilityForUser(secretaria, query);
+
+            expect(deps.appointments.getAvailabilityData).toHaveBeenCalledWith(CLINIC_ID, query);
+        });
+    });
 });
