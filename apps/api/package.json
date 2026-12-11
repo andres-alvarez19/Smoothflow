@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:bdd": "pnpm --filter @smoothflow/shared build && node scripts/run-bdd.mjs"
+    "test:bdd": "pnpm --filter @smoothflow/shared build && node scripts/run-bdd.mjs",
+    "test:integration": "pnpm --filter @smoothflow/shared build && vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@smoothflow/shared": "workspace:*",
