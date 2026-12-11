@@ -115,6 +115,44 @@ pnpm bdd:db:down
 
 La base BDD está aislada en `smoothflow_bdd` (puerto 5434); no reutiliza la base normal de desarrollo. La documentación completa, trazabilidad y guía para el video están en [docs/Foro4_BDD.md](docs/Foro4_BDD.md).
 
+## Pruebas de integración — Avance 02
+
+Las suites de agenda y autenticación ejecutan los casos de uso del composition root con repositorios Drizzle y PostgreSQL 16. Desde la raíz del repositorio, con Docker Compose disponible:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm test
+pnpm test:coverage
+pnpm bdd:db:up
+docker compose -f docker-compose.bdd.yml exec -T postgres-bdd pg_isready -U smoothflow -d smoothflow_bdd
+pnpm test:integration
+pnpm test:bdd
+pnpm typecheck
+pnpm bdd:db:down
+```
+
+Ejecuta las suites con base de datos cuando `pg_isready` indique que acepta conexiones. Integración y BDD comparten migraciones, fixtures y la base desechable `smoothflow_bdd` en el puerto 5434. Ejecuta ambos comandos en orden, sin solaparlos. Si necesitas otra instancia de PostgreSQL, configura `BDD_DATABASE_URL` con la URL de su base desechable llamada exactamente `smoothflow_bdd`. Antes de cada caso se trunca `clinics` en cascada tras verificar el nombre de la base en PostgreSQL y la configuración de prueba.
+
+Vitest ejecuta los archivos de integración secuencialmente con una configuración propia. La configuración unitaria selecciona las pruebas bajo `src/`, por lo que las suites de integración quedan fuera de su ejecución y de su cobertura.
+
+| Suite | Caso de uso | Escenarios verificados |
+| --- | --- | --- |
+| Agenda | Gestionar agenda (UC5) | Cita confirmada persistida con horario y referencias. |
+| Agenda | Gestionar agenda (UC5) | Bloque disponible que pasa a reservado tras confirmar una cita. |
+| Agenda | Gestionar agenda (UC5) | Dos solicitudes observan el bloque libre. PostgreSQL admite una reserva y la otra devuelve `DOUBLE_BOOKING`. |
+| Agenda | Gestionar agenda (UC5) | Cancelación persistida con su evento y bloque habilitado para una nueva reserva. |
+| Autenticación | Autenticar usuario (UC13) | Acceso válido, contraseña incorrecta, cuenta desactivada y registro persistido de `LOGIN` con usuario, clínica, IP y fecha. |
+
+| Comando | Resultado verificado |
+| --- | --- |
+| `pnpm test` | 103 pruebas aprobadas (100 API y 3 Shared). |
+| `pnpm test:coverage` | 82,39 % de líneas y 77,37 % de ramas. Ambos superan el umbral del 70 %. |
+| `pnpm test:integration` | 8 pruebas aprobadas en 2 suites. |
+| `pnpm test:bdd` | 19 escenarios y 133 pasos aprobados. |
+| `pnpm typecheck` | Shared, API y Web sin errores. |
+
+El alcance de integración va del caso de uso a PostgreSQL. El transporte HTTP, las cookies de sesión y la entrega por WebSocket quedan fuera de estas suites.
+
 ## Deploy (CI/CD)
 
 El pipeline de GitHub Actions (`.github/workflows/deploy.yml`) se ejecuta en cada push a `main`:
