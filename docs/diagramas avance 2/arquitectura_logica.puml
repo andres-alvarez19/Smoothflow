@@ -1,0 +1,100 @@
+@startuml SmoothFlow_Logical_Components
+title Smooth Flow — vista lógica de componentes
+left to right direction
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+
+package "Cliente web · apps/web" {
+  component "React SPA\nApp.tsx / rutas por rol" as spa
+  component "Cliente REST\nlib/api.ts\ncredentials: include" as restClient
+  component "RealtimeContext\nY.Doc + WebSocket\ninvalidación de consultas" as realtimeClient
+  spa --> restClient : solicitudes JSON
+  spa --> realtimeClient : paneles internos
+}
+
+package "Adaptadores de entrada · apps/api/src/adapters" {
+  component "Router Express\nZod + requireAuth" as httpAdapter
+  component "Adaptador WebSocket\nws-server.ts" as wsAdapter
+}
+
+package "Aplicación · apps/api/src/use-cases" {
+  component "appointmentUseCases\ncreate / update / list\navailability" as appointmentsUC
+  component "authUseCases\nlogin / register / getUser" as authUC
+}
+
+package "Dominio · apps/api/src/domain" {
+  component "Reglas de agenda\nconflictos / slots / zona horaria" as domainRules
+  interface "AppointmentRepository" as appointmentPort
+  interface "AgendaSyncPort" as syncPort
+  interface "AuditLogger" as auditPort
+  interface "AppointmentNotifier" as notifierPort
+  interface "UserRepository" as userPort
+  interface "PasswordHasher" as passwordPort
+}
+
+package "Adaptadores de salida · apps/api/src/infrastructure" {
+  component "appointmentRepository\nDrizzle" as appointmentAdapter
+  component "agendaSyncPort\nY.Doc por clínica\nmemoria del proceso" as syncAdapter
+  component "auditLogger\nDrizzle" as auditAdapter
+  component "ConsoleEmailService\nstdout; sin proveedor externo" as notifierAdapter
+  component "userRepository\nDrizzle" as userAdapter
+  component "passwordHasher\nbcryptjs" as passwordAdapter
+  component "sessionStore\nconnect-pg-simple" as sessionAdapter
+}
+
+database "PostgreSQL\nSmooth Flow + session" as postgres
+component "composition/container.ts\ncomposition root" as composition
+
+restClient --> httpAdapter : HTTPS en prod\nHTTP en local
+realtimeClient <--> wsAdapter : WSS en prod\nWS en local
+httpAdapter --> appointmentsUC : rutas de citas
+httpAdapter --> authUC : rutas de acceso
+appointmentsUC --> domainRules
+appointmentsUC ..> appointmentPort : requiere
+appointmentsUC ..> syncPort : requiere
+appointmentsUC ..> auditPort : requiere
+appointmentsUC ..> notifierPort : requiere
+authUC ..> userPort : requiere
+authUC ..> passwordPort : requiere
+
+appointmentAdapter ..|> appointmentPort
+syncAdapter ..|> syncPort
+auditAdapter ..|> auditPort
+notifierAdapter ..|> notifierPort
+userAdapter ..|> userPort
+passwordAdapter ..|> passwordPort
+
+appointmentAdapter --> postgres : consultas / escrituras
+auditAdapter --> postgres : inserta auditoría
+userAdapter --> postgres : usuarios / pacientes
+sessionAdapter --> postgres : sesiones de servidor
+wsAdapter --> syncAdapter : observa y aplica\nactualizaciones Yjs
+
+composition ..> appointmentsUC : crea e inyecta
+composition ..> authUC : crea e inyecta
+composition ..> appointmentAdapter : conecta
+composition ..> syncAdapter : conecta
+composition ..> auditAdapter : conecta
+composition ..> notifierAdapter : conecta
+composition ..> userAdapter : conecta
+composition ..> passwordAdapter : conecta
+
+note bottom of syncAdapter
+  Los casos de uso publican eventos en el Y.Doc
+  de la clínica. El servidor WebSocket los difunde;
+  el cliente invalida sus consultas REST.
+  El documento Yjs es memoria del proceso,
+  mientras PostgreSQL conserva el estado persistente.
+end note
+
+note bottom of domainRules
+  UC4 consulta disponibilidad con plantillas,
+  zona horaria y citas persistidas. Antes de
+  reservar o mover una cita se vuelve a validar
+  el conflicto; PostgreSQL también aplica la
+  exclusión de solapamientos concurrentes.
+end note
+
+@enduml
