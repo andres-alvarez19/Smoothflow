@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:bdd": "pnpm --filter @smoothflow/shared build && node scripts/run-bdd.mjs"
+    "test:bdd": "pnpm --filter @smoothflow/shared build && node scripts/run-bdd.mjs",
+    "test:bdd:coverage": "pnpm --filter @smoothflow/shared build && node scripts/bdd-coverage.mjs"
   },
   "dependencies": {
     "@smoothflow/shared": "workspace:*",
@@ -46,6 +47,7 @@
     "@types/pg": "^8.15.4",
     "@types/ws": "^8.18.1",
     "@vitest/coverage-v8": "4.1.12",
+    "c8": "^12.0.0",
     "drizzle-kit": "^0.31.1",
     "tsx": "^4.19.4",
     "vitest": "^3.2.4"

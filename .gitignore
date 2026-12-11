@@ -5,4 +5,5 @@ dist
 *.tsbuildinfo
 .codebase-memory/
 coverage
+coverage-bdd
 .scannerwork/

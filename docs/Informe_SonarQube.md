@@ -6,7 +6,7 @@ Se usa SonarQube Community Build en Docker (`http://localhost:9000`). El monorep
 
 | Workspace | Análisis estático | Cuenta para cobertura |
 | --- | --- | --- |
-| `apps/api` | Sí | Sí (`apps/api/coverage/lcov.info`) |
+| `apps/api` | Sí | Sí: pruebas unitarias (`apps/api/coverage/lcov.info`) y escenarios BDD (`apps/api/coverage-bdd/lcov.info`) |
 | `packages/shared` | Sí | **No**: tipos, DTOs y esquemas; no genera reporte de cobertura |
 | `apps/web` | Sí | **No**: aún no tiene pruebas automatizadas |
 
@@ -18,13 +18,17 @@ El reporte `lcov.info` se genera con rutas relativas a la raíz del monorepo par
 
 1. Instalar SonarScanner CLI (descarga en zip) y agregarlo al `PATH`.
 2. En SonarQube: crear el proyecto con clave `smoothflow` y generar un token de análisis.
-3. En la terminal, desde la raíz del repositorio:
+3. Levantar la base de datos de pruebas BDD y, desde la raíz del repositorio, ejecutar:
 
 ```bash
+pnpm bdd:db:up
 pnpm install --frozen-lockfile
 pnpm test:coverage
-SONAR_TOKEN=<token> sonar-scanner -Dsonar.host.url=http://localhost:9000
+pnpm test:bdd:coverage
+SONAR_TOKEN=<token> sonar-scanner -Dsonar.projectKey=smoothflow -Dsonar.host.url=http://localhost:9000
 ```
+
+`pnpm test:coverage` mide las pruebas unitarias (Vitest) y `pnpm test:bdd:coverage` mide los escenarios BDD (Cucumber) con `c8`. SonarQube combina ambos reportes: una línea cubierta por cualquiera de los dos cuenta como cubierta, sin duplicarse. El script de BDD conserva solo las líneas con sentencias ejecutables, para que comentarios y líneas en blanco no distorsionen el porcentaje.
 
 ## Quality Gate
 
@@ -50,40 +54,42 @@ Las cifras no son comparables entre sí, porque miden alcances distintos:
 | Cifra | Alcance | Valor |
 | --- | --- | --- |
 | Vitest | Solo los módulos de los casos de uso UC1–UC5 y UC13 (301 líneas) | 82,4 % de líneas, 100 pruebas aprobadas |
-| SonarQube, proyecto completo | Toda la API (cifras de antes de excluir `shared`; se actualizan en el siguiente análisis) | 31,8 % (líneas: 22,9 %) |
-| SonarQube, código nuevo | Líneas modificadas desde la línea base | 66,0 % |
+| SonarQube, código nuevo | Líneas modificadas desde la línea base | **87,2 %** (líneas: 84,2 %) |
+| SonarQube, proyecto completo | Toda la API, unitarias + BDD | 42,3 % (líneas: 35,3 %) |
 
-En los archivos que están en el alcance de Vitest, ambas herramientas coinciden (por ejemplo `auth.ts` y `patients.ts` al 100 %). La diferencia viene de archivos sin pruebas unitarias, como `use-cases/owner.ts`, las rutas HTTP y la infraestructura.
+En los archivos que están en el alcance de Vitest, ambas herramientas coinciden (por ejemplo `auth.ts` y `patients.ts` al 100 %). El proyecto completo es más bajo porque incluye código sin pruebas unitarias, como `use-cases/owner.ts`, las rutas HTTP y buena parte de la infraestructura. El frontend (`apps/web`) y `shared` están excluidos de la cobertura.
 
 ### Evolución de los análisis (versión 0.1.0)
 
-| Métrica | 1.º: línea base | 3.º: configuración final |
-| --- | --- | --- |
-| Quality Gate | Passed (sin condiciones evaluadas) | **Error** |
-| Cobertura del proyecto | 7,6 % | 31,8 % |
-| Cobertura de código nuevo | Sin datos | 66,0 % (meta 70 %) |
-| Duplicación del proyecto / código nuevo | 1,5 % / sin datos | 1,4 % / 0,0 % |
-| Issues Blocker / Critical | 0 / 0 | 0 / 0 |
-| Issues abiertos | 44 | 43 |
-| Bugs / Vulnerabilidades / Code smells | 40 / 4 / 0 | 40 / 3 / 0 |
-| Fiabilidad / Seguridad / Mantenibilidad | C / C / A | C / C / A |
-| Security Hotspots | 0 | 0 |
+| Métrica | Línea base | Solo pruebas unitarias | Unitarias + BDD |
+| --- | --- | --- | --- |
+| Quality Gate | Passed (sin condiciones evaluadas) | Error | **Passed** |
+| Cobertura de código nuevo | Sin datos | 66,0 % | **87,2 %** |
+| Cobertura del proyecto | 7,6 % | 31,8 % | 42,3 % |
+| Duplicación del proyecto / código nuevo | 1,5 % / sin datos | 1,4 % / 0,0 % | 1,4 % / 0,0 % |
+| Issues Blocker / Critical | 0 / 0 | 0 / 0 | 0 / 0 |
+| Issues abiertos | 44 | 43 | 42 |
+| Bugs / Vulnerabilidades / Code smells | 40 / 4 / 0 | 40 / 3 / 0 | 40 / 2 / 0 |
+| Fiabilidad / Seguridad / Mantenibilidad | C / C / A | C / C / A | C / B / A |
+| Security Hotspots | 0 | 0 | 0 |
 
-> Agregar capturas del *dashboard* de cada análisis.
+> Agregar capturas del *dashboard* de la línea base y del análisis final.
 
-El segundo análisis (cobertura de código nuevo 17,4 %) usó una configuración que contaba las pruebas BDD como código de producción; se corrigió con las exclusiones descritas arriba.
+Un análisis intermedio dio 17,4 % de cobertura de código nuevo porque contaba las pruebas BDD como código de producción; se corrigió con las exclusiones descritas arriba.
 
 ### Cumplimiento de las metas
 
-| Meta | Estado |
+| Meta | Resultado |
 | --- | --- |
 | 0 Blocker/Critical | **Cumplida** (0 y 0) |
 | Duplicación en código nuevo ≤ 3 % | **Cumplida** (0,0 %) |
-| Cobertura de código nuevo ≥ 70 % | **No cumplida**: 66,0 % |
+| Cobertura de código nuevo ≥ 70 % | **Cumplida** (87,2 %) |
 
-El Quality Gate falla porque Sonar way exige 80 % de cobertura en código nuevo. Aun con el umbral de 70 % del avance, faltan 4 puntos.
+El Quality Gate (Sonar way, que exige 80 % de cobertura) pasa en Passed.
 
-La causa está identificada: de las 38 líneas nuevas medibles, 16 no tienen cobertura y 14 de ellas son la función `extractPgErrorCode` de `appointment.repository.ts`, que solo ejercitan las pruebas BDD (que no entran al reporte). Las otras 2 están en `timezone.ts`. Cubrir esa función con una prueba subiría la cobertura de código nuevo, según mi estimación, por encima del 90 %; se confirmará con el siguiente análisis.
+**Cómo se llegó al 87,2 %.** Con solo pruebas unitarias la cobertura de código nuevo era 66,0 %: 14 de las 38 líneas nuevas eran la función `extractPgErrorCode` de `appointment.repository.ts`, que solo ejercitan los escenarios BDD. Al incorporar la cobertura BDD, esa función quedó cubierta salvo 4 líneas. Quedan 6 líneas nuevas sin cubrir (4 en ese archivo y 2 en `timezone.ts`).
+
+**Alcance de la afirmación.** La cobertura BDD mide la ejecución de código por escenarios con aserciones reales sobre la base de datos de pruebas; complementa a las pruebas unitarias, no las reemplaza, y los escenarios cubren pocos casos límite.
 
 ### Issues encontrados
 
@@ -91,9 +97,8 @@ La causa está identificada: de las 38 líneas nuevas medibles, 16 no tienen cob
 | --- | --- | --- | --- |
 | `typescript:S9383` Promesas sin manejar | 40 | 39 en `apps/web`, 1 en `apps/api/src/index.ts` | Por corregir |
 | `docker:S6471` Contenedor ejecutado como `root` | 2 | Dockerfiles de `api` y `web` | Por corregir |
-| `typescript:S2068` Credencial en el código | 1 | `apps/api/src/test-support/builders.ts` | Falso positivo (dato ficticio) |
 
-Las contraseñas de las pruebas BDD (`bdd-not-used` y similares) son datos ficticios y se ignoran con una regla en `sonar-project.properties`.
+La regla `S2068` (contraseña en el código) dio falsos positivos en pruebas BDD y utilidades de prueba, que usan datos ficticios como `bdd-not-used`. Se ignora solo en esas carpetas con una regla en `sonar-project.properties`; no quedan issues de este tipo abiertos.
 
 # Mejoras y Deuda Técnica
 
@@ -102,6 +107,7 @@ Las contraseñas de las pruebas BDD (`bdd-not-used` y similares) son datos ficti
 - Importación de la cobertura de la API en SonarQube, con rutas relativas a la raíz del monorepo.
 - Configuración de SonarQube para el monorepo analizado con SonarScanner CLI.
 - Clasificación correcta del código: pruebas BDD, utilidades y scripts fuera de la cobertura, con lo que la cobertura de código nuevo pasó de 17,4 % a 66,0 %.
+- Incorporación de la cobertura de los escenarios BDD (`pnpm test:bdd:coverage`), que llevó la cobertura de código nuevo a 87,2 % y dejó el Quality Gate en Passed.
 
 ## Deuda técnica identificada
 
@@ -113,7 +119,7 @@ Las contraseñas de las pruebas BDD (`bdd-not-used` y similares) son datos ficti
 | 4 | El workflow de despliegue falla: falta el servidor (`missing server host`) | No hay despliegue automático | Media |
 | 5 | `package.json` declara `vitest ^3.2.4`, pero un *override* instala 4.1.12 | Versión declarada engañosa | Baja |
 | 6 | Los Dockerfiles usan pnpm 10.13.1 y el proyecto declara pnpm 12 | Instalaciones no reproducibles | Baja |
-| 9 | Cobertura de la capa de repositorios solo vía pruebas BDD, que no se importan a SonarQube | Cobertura de código nuevo subestimada (66,0 %) | Media |
+| 9 | La cobertura BDD depende de `c8` y de un filtro propio (`apps/api/scripts/bdd-coverage.mjs`) y requiere la base de datos de pruebas levantada | No se puede automatizar en CI sin un servicio de base de datos; mantenimiento adicional | Media |
 | 7 | 40 promesas sin manejar (`S9383`) | Errores que pueden pasar inadvertidos | Media |
 | 8 | Contenedores Docker ejecutados como `root` (`S6471`) | Mayor impacto si el contenedor es comprometido | Media |
 
@@ -122,8 +128,8 @@ Las contraseñas de las pruebas BDD (`bdd-not-used` y similares) son datos ficti
 | Orden | Acción | Criterio de término |
 | --- | --- | --- |
 | 1 | Corregir las promesas sin manejar y usar usuarios sin privilegios en Docker; marcar los falsos positivos | 0 issues abiertos, 0 Blocker/Critical |
-| 2 | Pruebas unitarias de `owner.ts` y `audit.ts`, y de `extractPgErrorCode` | ≥ 70 % en `use-cases` y ≥ 70 % en código nuevo |
+| 2 | Pruebas unitarias de `owner.ts`, `audit.ts` y de `extractPgErrorCode` (hoy solo cubierta por BDD) | ≥ 70 % de cobertura unitaria en `use-cases` |
 | 3 | Pruebas de integración de autenticación, cifrado y auditoría | Flujos principales y de error cubiertos |
-| 4 | Incorporar la cobertura de los escenarios BDD al reporte | lcov combinado importado en SonarQube |
+| 4 | Automatizar la cobertura BDD en CI (servicio PostgreSQL) y análisis de SonarQube en el pipeline | Quality Gate verificado en cada pull request |
 | 5 | Pruebas del frontend (Vitest + Testing Library) y retiro de la exclusión `apps/web/**` | El frontend cuenta para la cobertura |
 | 6 | Ordenar versiones (`packageManager`, `vitest`) y configurar el despliegue | CI y despliegue en verde |
