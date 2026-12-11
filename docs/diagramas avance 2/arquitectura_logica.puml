@@ -1,100 +1,149 @@
 @startuml SmoothFlow_Logical_Components
-title Smooth Flow — vista lógica de componentes
+title Smooth Flow — vista lógica de componentes UML
 left to right direction
 skinparam shadowing false
 skinparam componentStyle uml2
 skinparam packageStyle rectangle
 skinparam defaultTextAlignment center
+skinparam linetype ortho
 
 package "Cliente web · apps/web" {
-  component "React SPA\nApp.tsx / rutas por rol" as spa
-  component "Cliente REST\nlib/api.ts\ncredentials: include" as restClient
-  component "RealtimeContext\nY.Doc + WebSocket\ninvalidación de consultas" as realtimeClient
-  spa --> restClient : solicitudes JSON
-  spa --> realtimeClient : paneles internos
+  component "SPA React\nrutas por rol" as spa
+  component "Cliente REST\nlib/api.ts" as restClient
+  component "RealtimeContext\nY.Doc + WebSocket" as realtimeClient
+  spa --> restClient : solicitudes REST
+  spa --> realtimeClient : agenda en vivo
 }
 
 package "Adaptadores de entrada · apps/api/src/adapters" {
-  component "Router Express\nZod + requireAuth" as httpAdapter
+  component "Router Express\nZod + autorización por ruta" as httpAdapter
+  component "Middleware de sesión\nexpress-session" as sessionMiddleware
   component "Adaptador WebSocket\nws-server.ts" as wsAdapter
+  httpAdapter --> sessionMiddleware : rutas protegidas
 }
 
 package "Aplicación · apps/api/src/use-cases" {
-  component "appointmentUseCases\ncreate / update / list\navailability" as appointmentsUC
+  component "appointmentUseCases\ncreate / update / list\navailability / block" as appointmentUC
   component "authUseCases\nlogin / register / getUser" as authUC
+  component "patientUseCases\nregistro y consulta" as patientUC
+  component "ownerUseCases\nconfiguración / usuarios / reportes" as ownerUC
 }
 
 package "Dominio · apps/api/src/domain" {
-  component "Reglas de agenda\nconflictos / slots / zona horaria" as domainRules
+  component "Reglas de agenda\nconflictos / slots / zona horaria" as scheduling
   interface "AppointmentRepository" as appointmentPort
-  interface "AgendaSyncPort" as syncPort
-  interface "AuditLogger" as auditPort
-  interface "AppointmentNotifier" as notifierPort
+  interface "PatientRepository" as patientPort
+  interface "PractitionerRepository" as practitionerPort
+  interface "ScheduleRepository" as schedulePort
   interface "UserRepository" as userPort
+  interface "ClinicRepository" as clinicPort
+  interface "SpecialtyRepository" as specialtyPort
+  interface "AuditLogger" as auditPort
+  interface "AgendaSyncPort" as syncPort
+  interface "AppointmentNotifier" as notifierPort
   interface "PasswordHasher" as passwordPort
+  interface "SessionRevoker" as revokerPort
 }
 
 package "Adaptadores de salida · apps/api/src/infrastructure" {
   component "appointmentRepository\nDrizzle" as appointmentAdapter
-  component "agendaSyncPort\nY.Doc por clínica\nmemoria del proceso" as syncAdapter
-  component "auditLogger\nDrizzle" as auditAdapter
-  component "ConsoleEmailService\nstdout; sin proveedor externo" as notifierAdapter
+  component "patientRepository\nDrizzle + cifrado de campos" as patientAdapter
+  component "practitionerRepository\nDrizzle" as practitionerAdapter
+  component "scheduleRepository\nDrizzle" as scheduleAdapter
   component "userRepository\nDrizzle" as userAdapter
+  component "clinicRepository\nDrizzle" as clinicAdapter
+  component "specialtyRepository\nDrizzle" as specialtyAdapter
+  component "auditLogger\nDrizzle" as auditAdapter
+  component "agendaSyncPort\nY.Doc por clínica\nmemoria del proceso" as syncAdapter
+  component "ConsoleEmailService\nstdout" as notifierAdapter
   component "passwordHasher\nbcryptjs" as passwordAdapter
   component "sessionStore\nconnect-pg-simple" as sessionAdapter
+  component "sessionRevoker" as revokerAdapter
 }
 
-database "PostgreSQL\nSmooth Flow + session" as postgres
+database "PostgreSQL" as postgres
 component "composition/container.ts\ncomposition root" as composition
 
-restClient --> httpAdapter : HTTPS en prod\nHTTP en local
-realtimeClient <--> wsAdapter : WSS en prod\nWS en local
-httpAdapter --> appointmentsUC : rutas de citas
-httpAdapter --> authUC : rutas de acceso
-appointmentsUC --> domainRules
-appointmentsUC ..> appointmentPort : requiere
-appointmentsUC ..> syncPort : requiere
-appointmentsUC ..> auditPort : requiere
-appointmentsUC ..> notifierPort : requiere
+restClient --> httpAdapter : HTTP / HTTPS
+realtimeClient <--> wsAdapter : WS / WSS
+httpAdapter --> appointmentUC : citas y disponibilidad
+httpAdapter --> patientUC : pacientes
+httpAdapter --> authUC : autenticación
+httpAdapter --> ownerUC : administración
+sessionMiddleware --> sessionAdapter : lee / guarda sesiones
+
+appointmentUC --> scheduling
+appointmentUC ..> appointmentPort : requiere
+appointmentUC ..> patientPort : requiere
+appointmentUC ..> practitionerPort : requiere
+appointmentUC ..> auditPort : requiere
+appointmentUC ..> syncPort : requiere
+appointmentUC ..> notifierPort : requiere
+patientUC ..> patientPort : requiere
+patientUC ..> auditPort : requiere
 authUC ..> userPort : requiere
+authUC ..> patientPort : requiere
+authUC ..> clinicPort : requiere
 authUC ..> passwordPort : requiere
+authUC ..> auditPort : requiere
+ownerUC ..> userPort : requiere
+ownerUC ..> practitionerPort : requiere
+ownerUC ..> schedulePort : requiere
+ownerUC ..> specialtyPort : requiere
+ownerUC ..> appointmentPort : requiere
+ownerUC ..> auditPort : requiere
+ownerUC ..> syncPort : requiere
+ownerUC ..> revokerPort : requiere
 
 appointmentAdapter ..|> appointmentPort
-syncAdapter ..|> syncPort
-auditAdapter ..|> auditPort
-notifierAdapter ..|> notifierPort
+patientAdapter ..|> patientPort
+practitionerAdapter ..|> practitionerPort
+scheduleAdapter ..|> schedulePort
 userAdapter ..|> userPort
+clinicAdapter ..|> clinicPort
+specialtyAdapter ..|> specialtyPort
+auditAdapter ..|> auditPort
+syncAdapter ..|> syncPort
+notifierAdapter ..|> notifierPort
 passwordAdapter ..|> passwordPort
+revokerAdapter ..|> revokerPort
 
-appointmentAdapter --> postgres : consultas / escrituras
-auditAdapter --> postgres : inserta auditoría
-userAdapter --> postgres : usuarios / pacientes
-sessionAdapter --> postgres : sesiones de servidor
-wsAdapter --> syncAdapter : observa y aplica\nactualizaciones Yjs
+appointmentAdapter --> postgres : citas / disponibilidad
+patientAdapter --> postgres : pacientes
+practitionerAdapter --> postgres : médicos
+scheduleAdapter --> postgres : horarios
+userAdapter --> postgres : usuarios
+clinicAdapter --> postgres : clínicas
+specialtyAdapter --> postgres : especialidades
+auditAdapter --> postgres : auditoría
+sessionAdapter --> postgres : sesiones
+wsAdapter --> syncAdapter : aplica / difunde Yjs
 
-composition ..> appointmentsUC : crea e inyecta
+composition ..> appointmentUC : crea e inyecta
 composition ..> authUC : crea e inyecta
-composition ..> appointmentAdapter : conecta
-composition ..> syncAdapter : conecta
-composition ..> auditAdapter : conecta
-composition ..> notifierAdapter : conecta
-composition ..> userAdapter : conecta
-composition ..> passwordAdapter : conecta
+composition ..> patientUC : crea e inyecta
+composition ..> ownerUC : crea e inyecta
+composition ..> appointmentAdapter : configura
+composition ..> syncAdapter : configura
+composition ..> auditAdapter : configura
+composition ..> notifierAdapter : configura
 
-note bottom of syncAdapter
-  Los casos de uso publican eventos en el Y.Doc
-  de la clínica. El servidor WebSocket los difunde;
-  el cliente invalida sus consultas REST.
-  El documento Yjs es memoria del proceso,
-  mientras PostgreSQL conserva el estado persistente.
+note bottom of appointmentUC
+  Mapeo central: UC1–UC7 y UC9 usan operaciones
+  de agenda; UC4 lee plantillas, zona horaria y
+  citas. UC8 se implementa mediante AgendaSyncPort.
 end note
 
-note bottom of domainRules
-  UC4 consulta disponibilidad con plantillas,
-  zona horaria y citas persistidas. Antes de
-  reservar o mover una cita se vuelve a validar
-  el conflicto; PostgreSQL también aplica la
-  exclusión de solapamientos concurrentes.
+note bottom of syncAdapter
+  El servidor conserva un Y.Doc por clínica en memoria.
+  PostgreSQL es la fuente persistente de citas y horarios.
+  El cliente invalida consultas REST al recibir cambios.
+end note
+
+note bottom of sessionMiddleware
+  La sesión se valida en las rutas que lo requieren.
+  GET /api/availability admite consulta sin sesión;
+  si hay usuario autenticado, aplica su contexto de clínica.
 end note
 
 @enduml
