@@ -8,6 +8,7 @@
     "docker:up": "docker compose up --build -d",
     "docker:down": "docker compose down",
     "test": "pnpm --filter @smoothflow/api --filter @smoothflow/shared test",
+    "test:coverage": "pnpm --filter @smoothflow/api test:coverage",
     "test:bdd": "pnpm --filter @smoothflow/api test:bdd",
     "bdd:db:up": "docker compose -f docker-compose.bdd.yml up -d",
     "bdd:db:down": "docker compose -f docker-compose.bdd.yml down"
