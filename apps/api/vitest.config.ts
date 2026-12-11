@@ -6,7 +6,8 @@ export default defineConfig({
     pool: "forks",
     coverage: {
       provider: "v8",
-      reporter: ["text", "html", "lcov"],
+      // projectRoot: rutas del lcov relativas a la raíz del monorepo (lo que SonarQube espera)
+      reporter: ["text", "html", ["lcov", { projectRoot: "../.." }]],
       reportsDirectory: "coverage",
       // Alcance: módulos que implementan el 40% de CU (UC1–UC5, UC13)
       include: [
