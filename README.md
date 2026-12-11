@@ -128,6 +128,7 @@ docker compose -f docker-compose.bdd.yml exec -T postgres-bdd pg_isready -U smoo
 pnpm test:integration
 pnpm test:bdd
 pnpm typecheck
+SMOOTHFLOW_COMBINED_COVERAGE=1 pnpm test:integration
 pnpm bdd:db:down
 ```
 
@@ -139,17 +140,20 @@ Vitest ejecuta los archivos de integración secuencialmente con una configuraci�
 | --- | --- | --- |
 | Agenda | Gestionar agenda (UC5) | Cita confirmada persistida con horario y referencias. |
 | Agenda | Gestionar agenda (UC5) | Bloque disponible que pasa a reservado tras confirmar una cita. |
-| Agenda | Gestionar agenda (UC5) | Dos solicitudes observan el bloque libre. PostgreSQL admite una reserva y la otra devuelve `DOUBLE_BOOKING`. |
+| Agenda | Gestionar agenda (UC5) | Dos solicitudes observan el bloque libre. PostgreSQL admite una reserva y la otra devuelve `DOUBLE_BOOKING`. También rechaza mover una cita a un bloque ocupado y conserva su horario anterior. |
+| Agenda | Gestionar agenda (UC5) | Una referencia inválida conserva el error PostgreSQL `23503`. |
 | Agenda | Gestionar agenda (UC5) | Cancelación persistida con su evento y bloque habilitado para una nueva reserva. |
 | Autenticación | Autenticar usuario (UC13) | Acceso válido, contraseña incorrecta, cuenta desactivada y registro persistido de `LOGIN` con usuario, clínica, IP y fecha. |
 
 | Comando | Resultado verificado |
 | --- | --- |
-| `pnpm test` | 103 pruebas aprobadas (100 API y 3 Shared). |
-| `pnpm test:coverage` | 82,39 % de líneas y 77,37 % de ramas. Ambos superan el umbral del 70 %. |
-| `pnpm test:integration` | 8 pruebas aprobadas en 2 suites. |
+| `pnpm test` | 105 pruebas aprobadas (102 API y 3 Shared). |
+| `pnpm test:coverage` | 83,05 % de líneas y 77,37 % de ramas. Ambos superan el umbral del 70 %. |
+| `pnpm test:integration` | 10 pruebas aprobadas en 2 suites. |
 | `pnpm test:bdd` | 19 escenarios y 133 pasos aprobados. |
 | `pnpm typecheck` | Shared, API y Web sin errores. |
+
+El LCOV unitario se genera en `apps/api/coverage/lcov.info`. El modo `SMOOTHFLOW_COMBINED_COVERAGE=1` ejecuta las pruebas unitarias de API junto con las de integración y genera `coverage/api-combined/lcov.info`. El reporte combinado tiene rutas de fuentes relativas a la raíz del monorepo y conserva el LCOV unitario. La cobertura de código nuevo se confirma con el scanner de SonarQube usando su baseline vigente.
 
 El alcance de integración va del caso de uso a PostgreSQL. El transporte HTTP, las cookies de sesión y la entrega por WebSocket quedan fuera de estas suites.
 
