@@ -375,31 +375,33 @@ describe("Gestión de citas (appointments)", () => {
             expect(deps.appointments.update).not.toHaveBeenCalled();
         });
 
-        it("UC2: el paciente solicita reagendar y la cita original no se mueve hasta su aprobación", async () => {
-            await useCases.updateAppointment(
+        it("UC2: el paciente reagenda su cita directamente a un bloque disponible", async () => {
+            const dto = await useCases.updateAppointment(
                 paciente,
                 ID,
                 { startAt: NUEVO_INICIO, endAt: NUEVO_FIN, status: "reagendado" },
                 IP,
             );
 
-            const original = buildAppointment();
+            // La cita se mueve de inmediato al nuevo bloque, sin dejar una solicitud pendiente.
             expect(deps.appointments.update).toHaveBeenCalledWith(
                 ID,
                 expect.objectContaining({
-                    startAt: original.startAt,
-                    endAt: original.endAt,
-                    status: "confirmado",
-                    pendingReschedule: { startAt: new Date(NUEVO_INICIO), endAt: new Date(NUEVO_FIN) },
+                    startAt: new Date(NUEVO_INICIO),
+                    endAt: new Date(NUEVO_FIN),
+                    status: "reagendado",
+                    pendingReschedule: null,
                 }),
             );
-            // Se verifica disponibilidad sobre el horario solicitado
+            // Se verifica disponibilidad sobre el horario solicitado (excluyendo la propia cita).
             expect(deps.appointments.findConflicting).toHaveBeenCalledWith(
                 CLINIC_ID,
                 PRACTITIONER_ID,
                 new Date(NUEVO_INICIO),
                 new Date(NUEVO_FIN),
             );
+            expect(dto.startAt).toBe(NUEVO_INICIO);
+            expect(dto.status).toBe("reagendado");
         });
 
         it("UC2: rechaza la solicitud de reagendar hacia un horario ocupado", async () => {
