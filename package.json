@@ -11,6 +11,7 @@
     "test": "pnpm --filter @smoothflow/api --filter @smoothflow/shared test",
     "test:coverage": "pnpm --filter @smoothflow/api test:coverage",
     "test:bdd": "pnpm --filter @smoothflow/api test:bdd",
+    "test:bdd:coverage": "pnpm --filter @smoothflow/api test:bdd:coverage",
     "bdd:db:up": "docker compose -f docker-compose.bdd.yml up -d",
     "bdd:db:down": "docker compose -f docker-compose.bdd.yml down",
     "test:integration": "pnpm --filter @smoothflow/api test:integration"
