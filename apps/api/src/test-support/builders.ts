@@ -1,6 +1,5 @@
 import type { SessionUser } from "@smoothflow/shared";
-import type { PatientEntity, UserEntity } from "../domain/entities.js";
-
+import type { AppointmentEntity, PatientEntity, UserEntity } from "../domain/entities.js";
 /**
  * Builders de datos de prueba: crean entidades válidas con valores por defecto
  * y permiten sobrescribir solo los campos relevantes para cada test.
@@ -49,6 +48,32 @@ export function buildSessionUser(overrides: Partial<SessionUser> = {}): SessionU
         givenName: "Ana",
         familyName: "Pérez",
         active: true,
+        ...overrides,
+    };
+}
+
+export const PRACTITIONER_ID = "44444444-4444-4444-8444-444444444444";
+export const PATIENT_ID = "33333333-3333-4333-8333-333333333333";
+
+export function buildAppointment(overrides: Partial<AppointmentEntity> = {}): AppointmentEntity {
+    return {
+        id: "55555555-5555-4555-8555-555555555555",
+        clinicId: CLINIC_ID,
+        patientId: PATIENT_ID,
+        practitionerId: PRACTITIONER_ID,
+        status: "confirmado",
+        startAt: new Date("2026-12-10T13:00:00Z"),
+        endAt: new Date("2026-12-10T13:30:00Z"),
+        notes: null,
+        pendingReschedule: null,
+        createdByUserId: null,
+        requestedByUserId: null,
+        requestReason: null,
+        reviewedByUserId: null,
+        reviewNote: null,
+        reviewedAt: null,
+        createdAt: new Date("2026-11-01T00:00:00Z"),
+        updatedAt: new Date("2026-11-01T00:00:00Z"),
         ...overrides,
     };
 }
