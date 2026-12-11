@@ -186,8 +186,10 @@ Consultar el [SRS completo](docs/SRS_SmoothFlow.md) para detalles de requisitos 
 
 ## Autores
 
-- Enrique Andrés Pincheira Rey
-- Sebastián Benjamín Bustos Beni
-- Cristopher Bastián Gallegos Jiménez
+- Andrés Álvarez
+- Belén Bravo
+- Sebastián Bustos
+- Viviana Castro
+- Valentina Cifuentes
 
 Universidad de La Frontera — Facultad de Ingeniería y Ciencias, Ingeniería en Informática.
