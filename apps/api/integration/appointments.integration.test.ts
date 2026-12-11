@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
 import { container } from "../src/composition/container.js";
@@ -110,4 +111,36 @@ test("persiste la cancelación y su evento y permite reservar el bloque de nuevo
   }));
   expect(await availability()).toEqual([expect.objectContaining({ status: "disponible" })]);
   await expect(book(1, "P002")).resolves.toMatchObject({ status: "confirmado" });
+});
+
+test("conserva la cita original cuando PostgreSQL rechaza moverla a un bloque ocupado", async () => {
+  await book();
+  const laterStart = new Date(endAt);
+  const laterEnd = new Date(laterStart.getTime() + 30 * 60_000);
+  const later = await agenda.createAppointment(fixture.secretaries[1], {
+    practitionerId: fixture.practitionerId,
+    patientId: fixture.patients.get("P002"),
+    startAt: laterStart.toISOString(),
+    endAt: laterEnd.toISOString(),
+  }, ip);
+
+  await expect(appointmentRepository.update(later.id, { startAt, endAt }))
+    .rejects.toMatchObject({ code: "DOUBLE_BOOKING" });
+  await expect(appointmentRepository.findById(later.id)).resolves.toMatchObject({
+    startAt: laterStart,
+    endAt: laterEnd,
+    status: "confirmado",
+  });
+});
+
+test("propaga una violación de clave foránea sin convertirla en doble reserva", async () => {
+  await expect(agenda.createAppointment(fixture.secretaries[0], {
+    practitionerId: fixture.practitionerId,
+    patientId: randomUUID(),
+    startAt: startAt.toISOString(),
+    endAt: endAt.toISOString(),
+  }, ip)).rejects.toMatchObject({ cause: { code: "23503" } });
+
+  const rows = await db.select().from(appointments).where(eq(appointments.clinicId, fixture.clinicId));
+  expect(rows).toEqual([]);
 });
