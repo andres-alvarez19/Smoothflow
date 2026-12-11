@@ -25,8 +25,22 @@ export class SmoothFlowWorld extends World {
   appointmentCountBeforeAction: number | null = null;
   concurrentResults: PromiseSettledResult<AppointmentDto>[] = [];
 
+  patientSessions: SessionUser[] = [];
+  authResult: SessionUser | null = null;
+  lastAvailability: boolean | null = null;
+  loginUser: SessionUser | null = null;
+  loginPassword = "";
+  revokedUser: SessionUser | null = null;
+  revokedPassword = "";
+
   constructor(options: IWorldOptions) {
     super(options);
+  }
+
+  getPatientSession(index = 0): SessionUser {
+    const session = this.patientSessions[index];
+    if (!session) throw new Error(`Paciente autenticado no definido: ${index}`);
+    return session;
   }
 
   defineRelativeBlock(alias: string, daysFromNow: number, time: string): TestSlot {
@@ -39,6 +53,15 @@ export class SmoothFlowWorld extends World {
 
     const startAt = new Date(Date.now() + daysFromNow * 24 * 60 * 60 * 1000);
     startAt.setUTCHours(hour, minute, 0, 0);
+    const endAt = new Date(startAt.getTime() + 30 * 60 * 1000);
+
+    const slot = { startAt, endAt };
+    this.blocks.set(alias, slot);
+    return slot;
+  }
+
+  defineRelativeBlockInHours(alias: string, hoursFromNow: number): TestSlot {
+    const startAt = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
     const endAt = new Date(startAt.getTime() + 30 * 60 * 1000);
 
     const slot = { startAt, endAt };
