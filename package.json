@@ -12,7 +12,8 @@
     "test:coverage": "pnpm --filter @smoothflow/api test:coverage",
     "test:bdd": "pnpm --filter @smoothflow/api test:bdd",
     "bdd:db:up": "docker compose -f docker-compose.bdd.yml up -d",
-    "bdd:db:down": "docker compose -f docker-compose.bdd.yml down"
+    "bdd:db:down": "docker compose -f docker-compose.bdd.yml down",
+    "test:integration": "pnpm --filter @smoothflow/api test:integration"
   },
   "devDependencies": {
     "typescript": "^5.8.3"
